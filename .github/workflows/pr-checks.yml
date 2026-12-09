@@ -1,0 +1,45 @@
+name: Verificación de Pull Request
+
+# Corre en cada PR hacia main. NO despliega nada: solo valida
+# que el código funcione antes de que alguien lo revise.
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  verificar:
+    name: Tests y build de Docker
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Instalar dependencias
+        run: pip install -r requirements.txt
+
+      - name: Revisar sintaxis
+        run: python -m py_compile app.py
+
+      - name: Prueba de humo de los endpoints
+        run: |
+          python - <<'EOF'
+          from app import app
+          client = app.test_client()
+          for ruta in ["/", "/health", "/version"]:
+              r = client.get(ruta)
+              assert r.status_code == 200, f"{ruta} respondió {r.status_code}"
+              print(f"OK {ruta} -> {r.get_json()}")
+          EOF
+
+      - name: Construir imagen Docker (sin subirla)
+        run: docker build -t cicd-api:pr-${{ github.event.pull_request.number }} .
